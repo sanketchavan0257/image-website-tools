@@ -218,6 +218,30 @@ export function getAdminUsersIssue(): string | null {
   return lastAdminUsersIssue;
 }
 
+export async function removeMembershipOnServer(params: {
+  userId?: string;
+  email?: string;
+}): Promise<{ success: boolean; error?: string }> {
+  if (!auth.currentUser) {
+    return { success: false, error: 'Admin login expired. Please log in again and retry.' };
+  }
+  try {
+    const token = await auth.currentUser.getIdToken();
+    const res = await fetch('/api/admin/remove-membership', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ userId: params.userId, email: params.email }),
+    });
+    const body = (await res.json().catch(() => ({}))) as any;
+    if (!res.ok || !body?.success) {
+      return { success: false, error: body?.error || `Server error ${res.status}` };
+    }
+    return { success: true };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Could not reach the server.' };
+  }
+}
+
 export async function getAllUsersFromFirestore(): Promise<FirestoreUserData[]> {
   lastAdminUsersIssue = null;
   if (!auth.currentUser) {
