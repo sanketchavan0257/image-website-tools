@@ -6,7 +6,12 @@ import {
 } from '../store/useAuthStore';
 import { useImageStore } from '../store/useImageStore';
 import { UserProfile } from '../types/auth';
-import { getAllUsersFromFirestore, getAdminUsersIssue, FirestoreUserData } from '../services/firestoreService';
+import {
+  getAllUsersFromFirestore,
+  getAdminUsersIssue,
+  removeMembershipOnServer,
+  FirestoreUserData,
+} from '../services/firestoreService';
 import {
   getBillingCycleOption,
   getPlanCyclePrice,
@@ -327,6 +332,16 @@ export const AdminView: React.FC<AdminViewProps> = ({ onNavigate }) => {
             'Future automatic renewal payments have been stopped (0 refund). Their current membership will remain active until expiry.',
         });
         return;
+      }
+
+      // No-refund removal (Payment Link / free membership): write plan=free on the SERVER first,
+      // so the change really reaches Firestore and cannot come back after Sync.
+      if (forcePlanCancelOnly || !paid.hasRealPayment) {
+        const srv = await removeMembershipOnServer({ userId: targetUser.id, email: targetUser.email });
+        if (!srv.success) {
+          setModalError(srv.error || 'Could not remove the membership on the server. Please try again.');
+          return;
+        }
       }
 
       // Modes 2 & 3: Cancel Membership + Issue Refund (Full 100% OR Pro-Rata)
