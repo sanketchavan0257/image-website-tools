@@ -16,6 +16,7 @@ import {
   completeServerSignup,
   resetServerPassword,
   verifyServerLogin,
+  linkFirebaseAccountOnServer,
   syncFirebaseLoginToServer,
 } from '../services/emailService';
 import { saveUserToFirestore, getUserProfileWithStatus, updateUserNameInFirestore } from '../services/firestoreService';
@@ -477,6 +478,20 @@ export const AuthView: React.FC<AuthViewProps> = ({ initialTab = 'login', onNavi
           }
         } else {
           console.warn('Firebase login attempt fallback to local:', fbErr1?.code);
+        }
+      }
+
+      // Same email = same account: if Firebase rejected the password but our server accepts it,
+      // attach it to the Firebase user (same uid as Google login) and sign in again.
+      if (!fbUser) {
+        const linked = await linkFirebaseAccountOnServer(cleanEmail, cleanPassword);
+        if (linked) {
+          try {
+            const credRetry = await signInWithEmailAndPassword(auth, cleanEmail, cleanPassword);
+            fbUser = credRetry.user;
+          } catch (retryErr: any) {
+            console.warn('Firebase retry after account link failed:', retryErr?.code);
+          }
         }
       }
 
