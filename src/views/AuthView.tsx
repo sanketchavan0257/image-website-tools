@@ -7,6 +7,7 @@ import {
   updatePassword,
   GoogleAuthProvider,
   signInWithPopup,
+  reauthenticateWithPopup,
 } from 'firebase/auth';
 import { auth } from '../services/firebase';
 import {
@@ -414,8 +415,21 @@ export const AuthView: React.FC<AuthViewProps> = ({ initialTab = 'login', onNavi
       if (auth.currentUser && auth.currentUser.email?.toLowerCase() === cleanEmail) {
         try {
           await updatePassword(auth.currentUser, cleanPassword);
-        } catch (pwErr) {
+        } catch (pwErr: any) {
           console.warn('Firebase Auth password update note:', pwErr);
+          try {
+            // Session jooni asel tar Google ne parat verify karun password set kar
+            if (pwErr?.code === 'auth/requires-recent-login') {
+              await reauthenticateWithPopup(auth.currentUser, new GoogleAuthProvider());
+            }
+            await updatePassword(auth.currentUser, cleanPassword);
+          } catch (pwErr2: any) {
+            console.warn('Firebase password set failed:', pwErr2);
+            setErrorMessage(
+              'Firebase madhe password set zala nahi (' + (pwErr2?.code || 'error') + '). Google login karun parat Forgot password kar.'
+            );
+            return;
+          }
         }
       }
 
