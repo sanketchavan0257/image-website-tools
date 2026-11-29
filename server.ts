@@ -3053,6 +3053,93 @@ async function startServer() {
     }
   });
 
+  // ---------------------------------------------------------------------------
+  // Admin: remove a membership and switch the user to Free WITHOUT any refund.
+  // Use for Payment Link / free / family memberships. Runs with the Firebase Admin SDK,
+  // so Firestore browser rules cannot block it (the old browser-side write could fail silently).
+  // ---------------------------------------------------------------------------
+  app.post('/api/admin/remove-membership', async (req, res) => {
+    try {
+      const authHeader = String(req.headers.authorization || '');
+      const idToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+      if (!idToken) {
+        return res.status(401).json({ success: false, error: 'Missing sign-in token.' });
+      }
+      const db = await getAdminDb();
+      if (!db) {
+        return res.status(503).json({ success: false, error: 'Firebase Admin is not configured on the server.' });
+      }
+      const adminAuth = await import('firebase-admin/auth');
+      const adminFs = await import('firebase-admin/firestore');
+      let decoded: any;
+      try {
+        decoded = await adminAuth.getAuth().verifyIdToken(idToken);
+      } catch {
+        return res.status(401).json({ success: false, error: 'Login expired. Please log in again and retry.' });
+      }
+
+      const { ADMIN_EMAIL } = getPublicRuntimeEnv();
+      const allowedEmail = (ADMIN_EMAIL || 'sanketchavan0257@gmail.com').trim().toLowerCase();
+      const tokenEmail = String(decoded.email || '').trim().toLowerCase();
+      let isAdmin = !!tokenEmail && tokenEmail === allowedEmail && decoded.email_verified === true;
+      if (!isAdmin) {
+        const adminDoc = await db.collection('admins').doc(decoded.uid).get();
+        isAdmin = adminDoc.exists;
+      }
+      if (!isAdmin) {
+        return res.status(403).json({ success: false, error: 'Admin access only.' });
+      }
+
+      const targetUserId = String(req.body?.userId || '').trim();
+      const targetEmail = String(req.body?.email || '').trim().toLowerCase();
+
+      let userRef: any = null;
+      if (targetUserId && /^[a-zA-Z0-9_-]{1,128}$/.test(targetUserId)) {
+        const ref = db.collection('users').doc(targetUserId);
+        if ((await ref.get()).exists) userRef = ref;
+      }
+      if (!userRef && targetEmail) {
+        const q = await db.collection('users').where('email', '==', targetEmail).limit(1).get();
+        if (!q.empty) userRef = q.docs[0].ref;
+      }
+      if (!userRef) {
+        return res.status(404).json({ success: false, error: 'User not found in Firestore.' });
+      }
+
+      const userSnap = await userRef.get();
+      const userData = userSnap.data() || {};
+      const nowIso = new Date().toISOString();
+
+      // Keep paymentHistory / lastPaymentId untouched: they make the old payment "already known",
+      // so reconcile and webhook re-delivery can never re-activate this membership.
+      await userRef.update({
+        plan: 'free',
+        billingCycle: adminFs.FieldValue.delete(),
+        planExpiresAt: adminFs.FieldValue.delete(),
+        autoPayEnabled: false,
+        autoPayStatus: 'cancelled',
+        autoPayUpdatedAt: nowIso,
+        updatedAt: nowIso,
+      });
+
+      // Also mark this user's payments as closed in the server ledger so sync cannot bring them back.
+      const history: any[] = Array.isArray(userData.paymentHistory) ? userData.paymentHistory : [];
+      const idsToClose = new Set<string>();
+      if (userData.lastPaymentId) idsToClose.add(String(userData.lastPaymentId));
+      history.forEach((h) => {
+        if (h?.paymentId) idsToClose.add(String(h.paymentId));
+      });
+      idsToClose.forEach((pid) => markServerPaymentRefunded(pid));
+      if (userData.subscriptionId) markServerPaymentRefunded(undefined, String(userData.subscriptionId));
+
+      console.log(`[Admin] Membership removed (no refund) for ${userRef.id}`);
+      return res.json({ success: true, userId: userRef.id, plan: 'free' });
+    } catch (err: any) {
+      console.error('[Admin] /api/admin/remove-membership failed:', err);
+      return res.status(500).json({ success: false, error: err?.message || 'Could not remove membership.' });
+    }
+  });
+
   // Authoritative Razorpay Webhook Listener (handles GPay, PhonePe, Paytm, all UPI & Card events even when low-RAM phone kills browser tab)
   const handleRazorpayWebhook = async (req: any, res: express.Response) => {
     try {
