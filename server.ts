@@ -1447,7 +1447,7 @@ async function startServer() {
   });
 
   // Reset password using Forgot Password OTP verification token
-  app.post('/api/auth/reset-password', (req, res) => {
+  app.post('/api/auth/reset-password', async (req, res) => {
     try {
       const cleanEmail = String(req.body?.email || '').trim().toLowerCase();
       const newPassword = String(req.body?.newPassword || '').trim();
@@ -1482,6 +1482,25 @@ async function startServer() {
         accounts.push(record);
       }
       saveServerAuthAccounts(accounts);
+
+      // Same password Firebase Auth madhe pan set kar (OTP ne email verify zala aahe).
+      // Mhanje Google-only account la pan password milto ani email/password login la real Firebase session milto.
+      try {
+        const adminDb = await getAdminDb();
+        if (adminDb) {
+          const adminAuth = await import('firebase-admin/auth');
+          try {
+            const fbUser = await adminAuth.getAuth().getUserByEmail(cleanEmail);
+            await adminAuth.getAuth().updateUser(fbUser.uid, { password: newPassword });
+          } catch (fbErr: any) {
+            if (fbErr?.code !== 'auth/user-not-found') {
+              console.warn('[Auth] Firebase password set failed:', fbErr?.code || fbErr?.message || fbErr);
+            }
+          }
+        }
+      } catch (fbInitErr: any) {
+        console.warn('[Auth] Firebase password sync skipped:', fbInitErr?.message || fbInitErr);
+      }
 
       return res.json({
         success: true,
