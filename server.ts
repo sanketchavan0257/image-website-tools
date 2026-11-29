@@ -3123,6 +3123,16 @@ async function startServer() {
       }
 
       const paymentId = String(paymentEntity?.id || '');
+      if (
+        paymentId &&
+        String(process.env.IGNORED_PAYMENT_IDS || '')
+          .split(',')
+          .map((x) => x.trim())
+          .includes(paymentId)
+      ) {
+        console.warn(`[Webhook] Ignored payment ${paymentId}: listed in IGNORED_PAYMENT_IDS.`);
+        return res.json({ status: 'ignored_by_admin' });
+      }
       const orderId = String(paymentEntity?.order_id || orderEntity?.id || '') || undefined;
       const subscriptionId = String(subEntity?.id || paymentEntity?.subscription_id || '') || undefined;
 
@@ -3382,6 +3392,12 @@ async function startServer() {
       const knownSet = new Set<string>(
         Array.isArray(knownPaymentIds) ? knownPaymentIds.map((x: any) => String(x || '').trim()) : []
       );
+      // Payments the admin marked as "not a membership" (env IGNORED_PAYMENT_IDS, comma separated)
+      String(process.env.IGNORED_PAYMENT_IDS || '')
+        .split(',')
+        .map((x) => x.trim())
+        .filter(Boolean)
+        .forEach((x) => knownSet.add(x));
       const orderIdStr = pendingOrderId ? String(pendingOrderId).trim() : '';
       const subIdStr = pendingSubscriptionId ? String(pendingSubscriptionId).trim() : '';
 
