@@ -189,6 +189,27 @@ export async function verifyServerLogin(
 }
 
 /**
+ * Same email = same account: asks the server to attach this email/password to the Firebase user
+ * (same uid as Google login). Returns true when the caller should retry Firebase sign-in.
+ */
+export async function linkFirebaseAccountOnServer(email: string, password: string): Promise<boolean> {
+  try {
+    const response = await fetch('/api/auth/link-firebase-account', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        email: email.trim().toLowerCase(),
+        password: password.trim(),
+      }),
+    });
+    const data = await response.json().catch(() => ({}));
+    return Boolean(response.ok && data?.success);
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Syncs an authenticated Firebase user's credential to the server store using their Firebase ID token.
  */
 export async function syncFirebaseLoginToServer(payload: {
