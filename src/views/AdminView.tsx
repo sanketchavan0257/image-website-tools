@@ -230,7 +230,9 @@ export const AdminView: React.FC<AdminViewProps> = ({ onNavigate }) => {
       return;
     }
     const seen = seenPaymentIdsRef.current;
-    const fresh = rows.filter((r) => !seen.has(r.paymentId));
+    const fresh = rows.filter(
+      (r) => !seen.has(r.paymentId) && Date.now() - new Date(r.date).getTime() < 15 * 60 * 1000
+    );
     if (fresh.length > 0) {
       const f = fresh[0];
       setNewPaymentAlert(
@@ -1284,18 +1286,25 @@ export const AdminView: React.FC<AdminViewProps> = ({ onNavigate }) => {
             )}
 
             {modalError && (
-              <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-medium space-y-2.5">
+              <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-medium">
                 <p>{modalError}</p>
-                {modalState.mode !== 'only_autopay' && (
-                  <button
-                    type="button"
-                    disabled={isSubmitting}
-                    onClick={() => handleConfirmAdminAction(true)}
-                    className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold cursor-pointer transition-colors"
-                  >
-                    Force Cancel Plan Only (Switch to Free Without Gateway Refund)
-                  </button>
-                )}
+              </div>
+            )}
+
+            {modalState.mode !== 'only_autopay' && (
+              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-slate-600 text-xs font-medium space-y-2.5">
+                <p>
+                  Was this NOT a real PixiForge membership (for example a Payment Link or wallet top-up)? Remove the
+                  membership and switch the user to Free with no refund:
+                </p>
+                <button
+                  type="button"
+                  disabled={isSubmitting}
+                  onClick={() => handleConfirmAdminAction(true)}
+                  className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold cursor-pointer transition-colors"
+                >
+                  Remove Membership (Switch to Free, No Refund)
+                </button>
               </div>
             )}
 
