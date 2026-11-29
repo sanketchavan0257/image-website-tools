@@ -1540,6 +1540,53 @@ async function startServer() {
     }
   });
 
+  // Same email = same account.
+  // If the password is correct on OUR server but Firebase Auth rejected it (e.g. account first created with Google),
+  // make sure a Firebase user exists for this email with this password. Then email/password login lands on the
+  // SAME Firebase uid (and the same Firestore data) as Google login.
+  app.post('/api/auth/link-firebase-account', async (req, res) => {
+    try {
+      const cleanEmail = String(req.body?.email || '').trim().toLowerCase();
+      const cleanPassword = String(req.body?.password || '').trim();
+      if (!EMAIL_REGEX.test(cleanEmail) || cleanPassword.length < 6) {
+        return res.status(400).json({ success: false });
+      }
+
+      const account = loadServerAuthAccounts().find((a) => a.email === cleanEmail);
+      if (!account || !verifyServerPassword(cleanPassword, account.passwordHash, account.salt)) {
+        return res.status(401).json({ success: false });
+      }
+
+      const adminDb = await getAdminDb();
+      if (!adminDb) {
+        return res.status(503).json({ success: false });
+      }
+      const adminAuth = await import('firebase-admin/auth');
+      let uid = '';
+      try {
+        const existing = await adminAuth.getAuth().getUserByEmail(cleanEmail);
+        uid = existing.uid;
+        await adminAuth.getAuth().updateUser(uid, { password: cleanPassword, emailVerified: true });
+      } catch (fbErr: any) {
+        if (fbErr?.code === 'auth/user-not-found') {
+          const created = await adminAuth.getAuth().createUser({
+            email: cleanEmail,
+            password: cleanPassword,
+            emailVerified: true,
+            displayName: account.name,
+          });
+          uid = created.uid;
+        } else {
+          throw fbErr;
+        }
+      }
+      return res.json({ success: true, uid });
+    } catch (err: any) {
+      console.error('[Auth] link-firebase-account failed:', err?.code || err?.message || err);
+      return res.status(500).json({ success: false });
+    }
+  });
+
   // Sync Firebase-authenticated account hash to server after validating the caller's Firebase ID token
   app.post('/api/auth/sync-firebase-login', async (req, res) => {
     try {
