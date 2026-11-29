@@ -3168,6 +3168,22 @@ async function startServer() {
         userEmail: mergedNotes.userEmail ? String(mergedNotes.userEmail) : livePayment?.email,
       });
 
+      // Only payments made through PixiForge checkout may activate a membership.
+      // A Razorpay Payment Link / Payment Page / wallet top-up on the same account has no plan in its notes,
+      // and used to fall back to "pro monthly" for whatever email was typed on it.
+      const hasPlanNote = Boolean(String(mergedNotes.plan || '').trim());
+      const matchesOurOrder = Boolean(
+        pendingMeta &&
+          ((orderId && pendingMeta.orderId === orderId) ||
+            (subscriptionId && pendingMeta.subscriptionId === subscriptionId))
+      );
+      if (!subscriptionId && !hasPlanNote && !matchesOurOrder) {
+        console.warn(
+          `[Webhook] Ignored payment ${paymentId || '(none)'}: not created by PixiForge checkout (no plan in notes).`
+        );
+        return res.json({ status: 'ignored_foreign_payment' });
+      }
+
       const resolvedCurrency = getCurrencyConfig(
         String(livePayment?.currency || orderEntity?.currency || mergedNotes.currency || pendingMeta?.currency || 'INR')
       ).code;
@@ -3552,6 +3568,8 @@ async function startServer() {
               if (Number(p?.amount_refunded || 0) > 0) return false;
               if (p?.status !== 'captured' && p?.status !== 'authorized') return false;
               const notes = p?.notes || {};
+              // Only PixiForge checkout payments carry a plan; ignore Payment Links, wallet top-ups, etc.
+              if (!String(notes.plan || '').trim()) return false;
               const nUid = String(notes.userId || '').trim();
               const nEmail = String(notes.userEmail || p?.email || '').trim().toLowerCase();
               if (cleanUserId && nUid && nUid === cleanUserId) return true;
