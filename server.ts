@@ -3423,11 +3423,61 @@ async function startServer() {
       };
 
       // 1. Check durable server webhook / callback / verified ledger first (instant!)
-      const ledgerMatch = ledger.verifiedPayments.find((p) => {
+      const ledgerCandidates = ledger.verifiedPayments.filter((p) => {
         if (p.status === 'refunded') return false;
         if (knownSet.has(p.paymentId)) return false;
         return matchesCaller(p.userId, p.userEmail, p.orderId, p.subscriptionId);
       });
+
+      // Payment Links / manual payments / wallet top-ups carry no plan in their Razorpay notes.
+      // They must NEVER restore or create a membership, even if an old ledger entry still exists.
+      const ledgerKeyId = process.env.RAZORPAY_KEY_ID || process.env.VITE_RAZORPAY_KEY_ID || '';
+      const ledgerKeySecret = process.env.RAZORPAY_KEY_SECRET || '';
+      const canVerifyLedger =
+        Boolean(ledgerKeyId) && Boolean(ledgerKeySecret) && ledgerKeyId !== 'rzp_test_1DP5mmOlF5G5ag';
+
+      const isPixiForgeCheckoutPayment = async (entry: VerifiedPaymentEntry): Promise<boolean> => {
+        if (!canVerifyLedger) return true;
+        if (!entry.paymentId.startsWith('pay_')) return true;
+        if (entry.subscriptionId) return true;
+        try {
+          const chk = await fetch(
+            `https://api.razorpay.com/v1/payments/${encodeURIComponent(entry.paymentId)}`,
+            {
+              headers: {
+                Authorization: `Basic ${Buffer.from(`${ledgerKeyId}:${ledgerKeySecret}`).toString('base64')}`,
+              },
+            }
+          );
+          if (!chk.ok) return true; // Razorpay lookup failed: keep previous behaviour
+          const chkData = (await chk.json().catch(() => null)) as any;
+          if (!chkData) return true;
+          if (String(chkData?.notes?.plan || '').trim()) return true;
+          if (chkData?.subscription_id) return true;
+          if (entry.orderId && pendingMeta?.orderId === entry.orderId) return true;
+          return false;
+        } catch {
+          return true;
+        }
+      };
+
+      let ledgerMatch: VerifiedPaymentEntry | undefined;
+      const foreignLedgerIds = new Set<string>();
+      for (const candidate of ledgerCandidates) {
+        if (await isPixiForgeCheckoutPayment(candidate)) {
+          ledgerMatch = candidate;
+          break;
+        }
+        foreignLedgerIds.add(candidate.paymentId);
+        knownSet.add(candidate.paymentId);
+        console.warn(
+          `[Reconcile] Ignored ${candidate.paymentId}: not created by PixiForge checkout (no plan in notes).`
+        );
+      }
+      if (foreignLedgerIds.size > 0) {
+        ledger.verifiedPayments = ledger.verifiedPayments.filter((p) => !foreignLedgerIds.has(p.paymentId));
+        savePaymentLedger(ledger);
+      }
 
       if (ledgerMatch) {
         removeMatchingPendingCheckout({
