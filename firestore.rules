@@ -75,13 +75,44 @@ service cloud.firestore {
       allow list, create, update, delete: if false;
     }
 
+    // SECURITY: a normal user must NEVER be able to give themselves a paid plan from the browser.
+    // Plan / payment fields are written only by the server (Firebase Admin SDK bypasses these rules)
+    // after the server has checked the real Razorpay payment.
+    function paymentKeys() {
+      return ['lastPaymentId', 'lastPaymentAmount', 'lastPaymentCurrency', 'lastPaymentDate', 'paymentHistory'];
+    }
+
+    function planKeys() {
+      return ['plan', 'billingCycle', 'planExpiresAt', 'autoPayEnabled', 'autoPayStatus', 'autoPayUpdatedAt', 'subscriptionId'];
+    }
+
+    // New account: only a FREE profile, with no payment data.
+    function isFreeNewProfile(data) {
+      return data.plan == 'free' &&
+             !data.keys().hasAny(['billingCycle', 'planExpiresAt', 'subscriptionId']) &&
+             !data.keys().hasAny(paymentKeys());
+    }
+
+    // Owner edit: may change name/phone etc. May NOT touch plan or payment fields,
+    // except moving down to 'free' (never touching payment history).
+    function ownerEditAllowed() {
+      return (
+               !incoming().diff(existing()).affectedKeys().hasAny(planKeys()) &&
+               !incoming().diff(existing()).affectedKeys().hasAny(paymentKeys())
+             ) || (
+               incoming().plan == 'free' &&
+               !incoming().diff(existing()).affectedKeys().hasAny(paymentKeys())
+             );
+    }
+
     match /users/{userId} {
       allow get: if isOwner(userId) || isAdmin();
       allow list: if isAdmin();
-      allow create: if isOwner(userId) && isValidId(userId) && isValidUserProfile(incoming(), userId);
-      allow update: if (isOwner(userId) || isAdmin()) && isValidId(userId) &&
-                    isValidUserProfile(incoming(), userId) &&
-                    incoming().userId == existing().userId;
+      allow create: if isOwner(userId) && isValidId(userId) && isValidUserProfile(incoming(), userId) &&
+                    isFreeNewProfile(incoming());
+      allow update: if isValidId(userId) && isValidUserProfile(incoming(), userId) &&
+                    incoming().userId == existing().userId &&
+                    (isAdmin() || (isOwner(userId) && ownerEditAllowed()));
       allow delete: if false;
     }
 
