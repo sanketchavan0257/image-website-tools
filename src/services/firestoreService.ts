@@ -316,6 +316,11 @@ export async function updateUserPlanInFirestore(
   if (!auth.currentUser || (userId.startsWith('usr_') && auth.currentUser.uid !== userId)) {
     return false;
   }
+  // SECURITY: the browser may only move a user DOWN to 'free'. Paid plans are saved by the server
+  // (webhook / payment reconcile) after it verifies the real Razorpay payment.
+  if (plan !== 'free') {
+    return false;
+  }
   const path = `users/${userId}`;
   try {
     const userRef = doc(db, 'users', userId);
