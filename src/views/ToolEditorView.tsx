@@ -275,6 +275,9 @@ export const ToolEditorView: React.FC<ToolEditorViewProps> = ({
             </div>
           </nav>
 
+          {/* Mobile / tablet ad #1: right below the top bar */}
+          <AdSlot position="inline" />
+
           {/* Main Workspace: Dedicated BgRemoverWorkspace for bg-remover, or standard Left Settings Panel + Right Images Grid */}
           {tool.id === 'bg-remover' ? (
             <BgRemoverWorkspace />
@@ -456,6 +459,9 @@ export const ToolEditorView: React.FC<ToolEditorViewProps> = ({
               )}
             </div>
           </aside>
+
+          {/* Mobile / tablet ad #2: below the settings card (with the Export button) */}
+          <AdSlot position="inline" />
 
           {/* Right Area: Image Cards Grid / Batch Size Comparison Table */}
           <main className="flex-1 min-w-0 space-y-4">
