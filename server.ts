@@ -17,6 +17,12 @@ import {
   resolveCountryFromTimeZone,
   toRazorpayMinorUnits,
 } from './src/config/currencies.ts';
+import {
+  computePlanPrice,
+  isCycle,
+  isPaidAmountEnough,
+  isPaidPlan,
+} from './src/config/pricing.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -2040,6 +2046,9 @@ async function startServer() {
 
   app.post('/api/refund', async (req, res) => {
     try {
+      if (!(await isAdminRequest(req))) {
+        return res.status(403).json({ success: false, error: 'Admin access only.' });
+      }
       const {
         paymentId,
         refundAmount,
@@ -2459,16 +2468,16 @@ async function startServer() {
   // Server-side Razorpay Standard One-Time Order creation endpoint (Multi-currency)
   app.post('/api/order/create', async (req, res) => {
     try {
-      const { plan, billingCycle, amount, amountINR, currency, userId, userEmail, userName } =
-        req.body || {};
-      const numericAmount = Number(amount ?? amountINR);
+      const { plan, billingCycle, currency, userId, userEmail, userName } = req.body || {};
       const currencyCfg = getCurrencyConfig(currency ? String(currency) : 'INR');
-      if (!plan || !Number.isFinite(numericAmount) || numericAmount <= 0) {
+      if (!isPaidPlan(plan) || !isCycle(billingCycle)) {
         return res.status(400).json({
           success: false,
-          error: 'Invalid plan or order amount.',
+          error: 'Invalid plan or billing cycle.',
         });
       }
+      // SECURITY: price is decided ONLY by the server. Any "amount" sent by the browser is ignored.
+      const numericAmount = computePlanPrice(plan, billingCycle, currencyCfg.code).totalAmount;
 
       const checkoutId = `chk_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
       const keyId = process.env.RAZORPAY_KEY_ID || process.env.VITE_RAZORPAY_KEY_ID || '';
@@ -2619,6 +2628,9 @@ async function startServer() {
         userEmail: userEmail ? String(userEmail) : undefined,
       });
 
+      // Real amount/currency as reported by Razorpay itself (filled in below, never from the browser)
+      let verifiedPaid: { amount: number; currency: string } | null = null;
+
       const persistVerified = (source: VerifiedPaymentEntry['source']) => {
         upsertVerifiedPayment({
           paymentId: String(razorpay_payment_id),
@@ -2626,10 +2638,11 @@ async function startServer() {
           subscriptionId: razorpay_subscription_id
             ? String(razorpay_subscription_id)
             : pendingMeta?.subscriptionId,
-          plan: normalizeValidPlan(plan || pendingMeta?.plan),
-          billingCycle: normalizeValidCycle(billingCycle || pendingMeta?.billingCycle),
-          amount: Number(amount) || pendingMeta?.amount || 0,
-          currency: String(currency || pendingMeta?.currency || 'INR'),
+          // server-recorded checkout wins over whatever the browser claims
+          plan: normalizeValidPlan(pendingMeta?.plan || plan),
+          billingCycle: normalizeValidCycle(pendingMeta?.billingCycle || billingCycle),
+          amount: verifiedPaid?.amount ?? (Number(amount) || pendingMeta?.amount || 0),
+          currency: verifiedPaid?.currency ?? String(currency || pendingMeta?.currency || 'INR'),
           autoPay: Boolean(autoPay ?? pendingMeta?.autoPay ?? razorpay_subscription_id),
           autoPayStatus:
             Boolean(autoPay ?? pendingMeta?.autoPay ?? razorpay_subscription_id)
@@ -2644,7 +2657,17 @@ async function startServer() {
         });
       };
 
-      if (!hasValidSecret || !razorpay_signature) {
+      if (hasValidSecret && !razorpay_signature) {
+        // With a real Razorpay secret configured, an unsigned "payment done" message is never accepted.
+        return res.status(400).json({
+          success: false,
+          verified: false,
+          error: 'Payment signature is missing.',
+        });
+      }
+
+      if (!hasValidSecret) {
+        // Test / development mode only (no Razorpay secret on the server).
         persistVerified('verify');
         return res.json({
           success: true,
@@ -2686,6 +2709,31 @@ async function startServer() {
         });
       }
 
+      // Signature is valid -> now ask Razorpay what was REALLY paid and compare with the plan price.
+      try {
+        const rzRes = await fetch(
+          `https://api.razorpay.com/v1/payments/${encodeURIComponent(String(razorpay_payment_id))}`,
+          { headers: { Authorization: `Basic ${Buffer.from(`${keyId}:${keySecret}`).toString('base64')}` } }
+        );
+        const rzPay = rzRes.ok ? ((await rzRes.json().catch(() => null)) as any) : null;
+        if (rzPay?.id) {
+          const claimedPlan = pendingMeta?.plan || plan;
+          const claimedCycle = pendingMeta?.billingCycle || billingCycle;
+          if (!isPaidAmountEnough(claimedPlan, claimedCycle, rzPay.currency, rzPay.amount)) {
+            console.warn(`[Verify] Rejected ${rzPay.id}: paid amount is lower than the ${claimedPlan}/${claimedCycle} price.`);
+            return res.status(400).json({
+              success: false,
+              verified: false,
+              error: 'Paid amount does not match the selected plan. Please contact support.',
+            });
+          }
+          const cur = getCurrencyConfig(String(rzPay.currency || 'INR')).code;
+          verifiedPaid = { amount: fromRazorpayMinorUnits(Number(rzPay.amount) || 0, cur), currency: cur };
+        }
+      } catch (err) {
+        console.warn('[Verify] Razorpay amount lookup notice:', err);
+      }
+
       persistVerified('verify');
 
       return res.json({
@@ -2706,16 +2754,16 @@ async function startServer() {
   // Server-side Razorpay AutoPay Subscription creation endpoint (Multi-currency)
   app.post('/api/subscription/create', async (req, res) => {
     try {
-      const { plan, billingCycle, amount, amountINR, currency, userId, userEmail, userName } =
-        req.body || {};
-      const numericAmount = Number(amount ?? amountINR);
+      const { plan, billingCycle, currency, userId, userEmail, userName } = req.body || {};
       const currencyCfg = getCurrencyConfig(currency ? String(currency) : 'INR');
-      if (!plan || !Number.isFinite(numericAmount) || numericAmount <= 0) {
+      if (!isPaidPlan(plan) || !isCycle(billingCycle)) {
         return res.status(400).json({
           success: false,
-          error: 'Invalid plan or subscription amount.',
+          error: 'Invalid plan or billing cycle.',
         });
       }
+      // SECURITY: price is decided ONLY by the server. Any "amount" sent by the browser is ignored.
+      const numericAmount = computePlanPrice(plan, billingCycle, currencyCfg.code).totalAmount;
 
       const checkoutId = `chk_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
       const keyId = process.env.RAZORPAY_KEY_ID || process.env.VITE_RAZORPAY_KEY_ID || '';
@@ -3010,6 +3058,45 @@ async function startServer() {
     }
   }
 
+  // Server-side activation for a payment that is already verified against Razorpay.
+  // Browser can no longer write plan/payment fields in Firestore (see firestore.rules), so this is the ONLY writer.
+  async function activateEntryServerSide(e: VerifiedPaymentEntry): Promise<void> {
+    if (!/^pay_[A-Za-z0-9]+$/.test(e.paymentId) || !(Number(e.amount) > 0) || e.status === 'refunded') return;
+    await activateMembershipInFirestore({
+      paymentId: e.paymentId,
+      subscriptionId: e.subscriptionId,
+      plan: e.plan,
+      billingCycle: e.billingCycle,
+      amount: e.amount,
+      currency: e.currency,
+      autoPay: e.autoPay,
+      autoPayStatus: e.autoPayStatus,
+      userId: e.userId,
+      userEmail: e.userEmail,
+      paidAt: e.createdAt,
+    });
+  }
+
+  // True only when the caller sends a valid Firebase login token of the admin.
+  async function isAdminRequest(req: express.Request): Promise<boolean> {
+    try {
+      const authHeader = String(req.headers.authorization || '');
+      const idToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+      if (!idToken) return false;
+      const db = await getAdminDb();
+      if (!db) return false;
+      const adminAuth = await import('firebase-admin/auth');
+      const decoded = await adminAuth.getAuth().verifyIdToken(idToken);
+      const { ADMIN_EMAIL } = getPublicRuntimeEnv();
+      const allowedEmail = (ADMIN_EMAIL || 'sanketchavan0257@gmail.com').trim().toLowerCase();
+      const tokenEmail = String(decoded.email || '').trim().toLowerCase();
+      if (tokenEmail && tokenEmail === allowedEmail && decoded.email_verified === true) return true;
+      return (await db.collection('admins').doc(decoded.uid).get()).exists;
+    } catch {
+      return false;
+    }
+  }
+
   // ---------------------------------------------------------------------------
   // Admin panel: list ALL users from Firestore via the server (Firebase Admin SDK).
   // Works even if the browser's Firestore rules check fails. Only the admin can call it.
@@ -3290,8 +3377,19 @@ async function startServer() {
           ? fromRazorpayMinorUnits(minorAmount, resolvedCurrency)
           : pendingMeta?.amount || 0;
 
-      const resolvedPlan = normalizeValidPlan(mergedNotes.plan || pendingMeta?.plan);
-      const resolvedCycle = normalizeValidCycle(mergedNotes.billingCycle || pendingMeta?.billingCycle);
+      const trustedMeta = matchesOurOrder ? pendingMeta : undefined; // created by OUR server, not by the browser
+      const resolvedPlan = normalizeValidPlan(trustedMeta?.plan || mergedNotes.plan || pendingMeta?.plan);
+      const resolvedCycle = normalizeValidCycle(
+        trustedMeta?.billingCycle || mergedNotes.billingCycle || pendingMeta?.billingCycle
+      );
+
+      // SECURITY: a payment that is lower than the plan price (e.g. Rs 1 for Ultra) can never activate a plan.
+      if (/^pay_/.test(paymentId) && !isPaidAmountEnough(resolvedPlan, resolvedCycle, resolvedCurrency, minorAmount)) {
+        console.warn(
+          `[Webhook] Ignored ${paymentId}: paid ${minorAmount} ${resolvedCurrency} is below the ${resolvedPlan}/${resolvedCycle} price.`
+        );
+        return res.json({ status: 'ignored_amount_mismatch' });
+      }
       const resolvedUserId = String(mergedNotes.userId || pendingMeta?.userId || '').trim() || undefined;
       const rawEmail = String(
         mergedNotes.userEmail || livePayment?.email || pendingMeta?.userEmail || ''
@@ -3539,6 +3637,20 @@ async function startServer() {
           if (!chk.ok) return true; // Razorpay lookup failed: keep previous behaviour
           const chkData = (await chk.json().catch(() => null)) as any;
           if (!chkData) return true;
+
+          // SECURITY: use the REAL amount from Razorpay and make sure it covers the plan price
+          const claimPlan = chkData?.notes?.plan || entry.plan;
+          const claimCycle = chkData?.notes?.billingCycle || entry.billingCycle;
+          if (!isPaidAmountEnough(claimPlan, claimCycle, chkData.currency, chkData.amount)) {
+            console.warn(`[Reconcile] Rejected ${entry.paymentId}: paid amount is below the ${claimPlan}/${claimCycle} price.`);
+            return false;
+          }
+          entry.plan = normalizeValidPlan(claimPlan);
+          entry.billingCycle = normalizeValidCycle(claimCycle);
+          entry.currency = getCurrencyConfig(String(chkData.currency || 'INR')).code;
+          entry.amount = fromRazorpayMinorUnits(Number(chkData.amount) || 0, entry.currency);
+          entry.createdAt = razorpayPaidAtIso(chkData.created_at) || entry.createdAt;
+
           if (String(chkData?.notes?.plan || '').trim()) return true;
           if (chkData?.subscription_id) return true;
           if (entry.orderId && pendingMeta?.orderId === entry.orderId) return true;
@@ -3572,6 +3684,7 @@ async function startServer() {
           subscriptionId: ledgerMatch.subscriptionId || subIdStr || undefined,
           checkoutId: pendingCheckoutId ? String(pendingCheckoutId) : undefined,
         });
+        await activateEntryServerSide(ledgerMatch);
         return res.json({
           found: true,
           source: ledgerMatch.source,
@@ -3606,7 +3719,13 @@ async function startServer() {
               (p) =>
                 (p?.status === 'captured' || p?.status === 'authorized') &&
                 Number(p?.amount_refunded || 0) === 0 &&
-                !knownSet.has(String(p?.id || ''))
+                !knownSet.has(String(p?.id || '')) &&
+                isPaidAmountEnough(
+                  pendingMeta?.plan || p?.notes?.plan || plan,
+                  pendingMeta?.billingCycle || p?.notes?.billingCycle || billingCycle,
+                  p?.currency,
+                  p?.amount
+                )
             );
             if (paidItem) {
               const notes = paidItem.notes || {};
@@ -3616,8 +3735,8 @@ async function startServer() {
               const entry = upsertVerifiedPayment({
                 paymentId: String(paidItem.id),
                 orderId: orderIdStr,
-                plan: normalizeValidPlan(notes.plan || plan || pendingMeta?.plan),
-                billingCycle: normalizeValidCycle(notes.billingCycle || billingCycle || pendingMeta?.billingCycle),
+                plan: normalizeValidPlan(pendingMeta?.plan || notes.plan || plan),
+                billingCycle: normalizeValidCycle(pendingMeta?.billingCycle || notes.billingCycle || billingCycle),
                 amount: fromRazorpayMinorUnits(Number(paidItem.amount || 0), resolvedCurrency) || Number(amount) || pendingMeta?.amount || 0,
                 currency: resolvedCurrency,
                 autoPay: false,
@@ -3629,6 +3748,7 @@ async function startServer() {
                 source: 'reconcile',
                 createdAt: razorpayPaidAtIso(paidItem.created_at),
               });
+              await activateEntryServerSide(entry);
               return res.json({ found: true, source: 'razorpay_order_api', payment: entry });
             }
             if (items.some((p) => p?.status === 'created')) {
@@ -3693,6 +3813,7 @@ async function startServer() {
                   status: 'captured',
                   source: 'reconcile',
                 });
+                await activateEntryServerSide(entry);
                 return res.json({ found: true, source: 'razorpay_subscription_api', payment: entry });
               }
             }
@@ -3723,6 +3844,7 @@ async function startServer() {
               const notes = p?.notes || {};
               // Only PixiForge checkout payments carry a plan; ignore Payment Links, wallet top-ups, etc.
               if (!String(notes.plan || '').trim()) return false;
+              if (!isPaidAmountEnough(notes.plan, notes.billingCycle || billingCycle, p?.currency, p?.amount)) return false;
               const nUid = String(notes.userId || '').trim();
               const nEmail = String(notes.userEmail || p?.email || '').trim().toLowerCase();
               if (cleanUserId && nUid && nUid === cleanUserId) return true;
@@ -3758,6 +3880,7 @@ async function startServer() {
                 source: 'reconcile',
                 createdAt: razorpayPaidAtIso(matched.created_at),
               });
+              await activateEntryServerSide(entry);
               return res.json({ found: true, source: 'razorpay_recent_payments_api', payment: entry });
             }
 
