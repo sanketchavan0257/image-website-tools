@@ -46,6 +46,9 @@ export const ToolUploadView: React.FC<ToolUploadViewProps> = ({
 
         {/* Center Main Content Area */}
         <div className="flex-1 max-w-4xl min-w-0 space-y-12">
+          {/* Mobile / tablet ad #1: right below the navbar */}
+          <AdSlot position="inline" />
+
           {/* Breadcrumb */}
           <nav className="flex items-center gap-1.5 text-xs text-slate-500">
             <button
@@ -80,6 +83,9 @@ export const ToolUploadView: React.FC<ToolUploadViewProps> = ({
               <UploadBox onImagesReady={onImagesReady} />
             )}
           </section>
+
+          {/* Mobile / tablet ad: below the upload box */}
+          <AdSlot position="inline" />
 
           {/* Quick Feature Badges */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2">
