@@ -10,6 +10,10 @@ interface AdSlotProps {
 const ADSENSE_CLIENT = 'ca-pub-8617183810697353';
 const ADSENSE_SLOT = '7505071912';
 
+// TEMPORARY: true = shows a yellow dashed box so you can see where the ad goes.
+// Set to false once ads are showing (or whenever you want the box gone).
+const SHOW_DEBUG_BOX = true;
+
 /**
  * AdSlot Component:
  * - Free users: renders a Google AdSense 160x600 ad (hidden on mobile/small screens < xl)
@@ -38,12 +42,16 @@ export const AdSlot: React.FC<AdSlotProps> = ({ position, className = '' }) => {
     return null;
   }
 
+  const debugClasses = SHOW_DEBUG_BOX
+    ? 'bg-yellow-100 border-2 border-dashed border-yellow-500'
+    : '';
+
   // Side ads: hidden on mobile & tablets, visible on large screens
   return (
     <aside
       aria-label="Advertisement"
       data-ad-position={position}
-      className={`hidden xl:flex flex-col items-center justify-start shrink-0 w-40 min-h-[600px] rounded-xl overflow-hidden transition-all ${className}`}
+      className={`hidden xl:flex flex-col items-center justify-start shrink-0 w-40 min-h-[600px] rounded-xl overflow-hidden transition-all ${debugClasses} ${className}`}
     >
       <ins
         ref={adRef}
