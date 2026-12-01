@@ -2,11 +2,12 @@ import { PlanType, BillingCycle } from '../types';
 import { getEnvRazorpayKeyId } from '../config/env';
 import { UserProfile, AutoPayStatus } from '../types/auth';
 import {
-  convertUSDToCurrency,
   getCurrencyConfig,
   roundCurrencyAmount,
   toRazorpayMinorUnits,
 } from '../config/currencies';
+import { CYCLE_RULES, MONTHLY_PRICE_INR, computePlanPrice, getMonthlyUSD } from '../config/pricing';
+import { auth } from './firebase';
 
 export interface BillingCycleOption {
   id: BillingCycle;
@@ -33,7 +34,7 @@ export const BILLING_CYCLES: BillingCycleOption[] = [
     shortLabel: '3 Months',
     months: 3,
     unitLabel: '/ 3 months',
-    discountPercent: 10,
+    discountPercent: CYCLE_RULES['3months'].discountPercent,
     badge: 'Save 10%',
   },
   {
@@ -42,7 +43,7 @@ export const BILLING_CYCLES: BillingCycleOption[] = [
     shortLabel: '6 Months',
     months: 6,
     unitLabel: '/ 6 months',
-    discountPercent: 20,
+    discountPercent: CYCLE_RULES['6months'].discountPercent,
     badge: 'Save 20%',
   },
   {
@@ -51,7 +52,7 @@ export const BILLING_CYCLES: BillingCycleOption[] = [
     shortLabel: '1 Year',
     months: 12,
     unitLabel: '/ year',
-    discountPercent: 30,
+    discountPercent: CYCLE_RULES['yearly'].discountPercent,
     badge: 'Save 30%',
   },
 ];
@@ -92,19 +93,22 @@ export interface PlanPricingItem {
   perks: string[];
 }
 
+function inrCycles(plan: 'pro' | 'max' | 'ultra'): PlanPricingItem['cycles'] {
+  const one = (cycle: BillingCycle) => {
+    const p = computePlanPrice(plan, cycle, 'INR');
+    return { totalINR: p.totalAmount, originalINR: p.originalAmount, perMonthINR: p.perMonthAmount, savingsINR: p.savingsAmount };
+  };
+  return { monthly: one('monthly'), '3months': one('3months'), '6months': one('6months'), yearly: one('yearly') };
+}
+
 export const PLAN_PRICING: Record<'pro' | 'max' | 'ultra', PlanPricingItem> = {
   pro: {
     id: 'pro',
     name: 'PixiForge Pro',
     badge: 'Popular',
-    amountINR: 9,
-    amountUSD: 4.99,
-    cycles: {
-      monthly: { totalINR: 9, originalINR: 9, perMonthINR: 9, savingsINR: 0 },
-      '3months': { totalINR: 9, originalINR: 9, perMonthINR: 9, savingsINR: 0 },
-      '6months': { totalINR: 9, originalINR: 9, perMonthINR: 9, savingsINR: 0 },
-      yearly: { totalINR: 9, originalINR: 9, perMonthINR: 9, savingsINR: 0 },
-    },
+    amountINR: MONTHLY_PRICE_INR.pro,
+    amountUSD: getMonthlyUSD('pro'),
+    cycles: inrCycles('pro'),
     batchLimit: '100 images per batch',
     fileLimit: '100 MB per file',
     perks: [
@@ -120,14 +124,9 @@ export const PLAN_PRICING: Record<'pro' | 'max' | 'ultra', PlanPricingItem> = {
     id: 'max',
     name: 'PixiForge Max',
     badge: 'High Power',
-    amountINR: 9,
-    amountUSD: 9.99,
-    cycles: {
-      monthly: { totalINR: 9, originalINR: 9, perMonthINR: 9, savingsINR: 0 },
-      '3months': { totalINR: 9, originalINR: 9, perMonthINR: 9, savingsINR: 0 },
-      '6months': { totalINR: 9, originalINR: 9, perMonthINR: 9, savingsINR: 0 },
-      yearly: { totalINR: 9, originalINR: 9, perMonthINR: 9, savingsINR: 0 },
-    },
+    amountINR: MONTHLY_PRICE_INR.max,
+    amountUSD: getMonthlyUSD('max'),
+    cycles: inrCycles('max'),
     batchLimit: '300 images per batch',
     fileLimit: '250 MB per file',
     perks: [
@@ -143,14 +142,9 @@ export const PLAN_PRICING: Record<'pro' | 'max' | 'ultra', PlanPricingItem> = {
     id: 'ultra',
     name: 'PixiForge Ultra',
     badge: 'Ultimate Power',
-    amountINR: 9,
-    amountUSD: 19.99,
-    cycles: {
-      monthly: { totalINR: 9, originalINR: 9, perMonthINR: 9, savingsINR: 0 },
-      '3months': { totalINR: 9, originalINR: 9, perMonthINR: 9, savingsINR: 0 },
-      '6months': { totalINR: 9, originalINR: 9, perMonthINR: 9, savingsINR: 0 },
-      yearly: { totalINR: 9, originalINR: 9, perMonthINR: 9, savingsINR: 0 },
-    },
+    amountINR: MONTHLY_PRICE_INR.ultra,
+    amountUSD: getMonthlyUSD('ultra'),
+    cycles: inrCycles('ultra'),
     batchLimit: '1,000 images per batch',
     fileLimit: '1,000 MB (1 GB) per file',
     perks: [
@@ -169,39 +163,18 @@ export function getPlanCyclePrice(
   cycle: BillingCycle,
   currencyCode: string = 'INR'
 ): CyclePriceInfo {
-  const cfg = getCurrencyConfig(currencyCode || 'INR');
-  if (cfg.code === 'INR') {
-    const inr = PLAN_PRICING[plan].cycles[cycle] || PLAN_PRICING[plan].cycles.monthly;
-    return {
-      currency: 'INR',
-      totalAmount: inr.totalINR,
-      originalAmount: inr.originalINR,
-      perMonthAmount: inr.perMonthINR,
-      savingsAmount: inr.savingsINR,
-      ...inr,
-    };
-  }
-
-  const cycleOpt = getBillingCycleOption(cycle);
-  const monthlyLocal = convertUSDToCurrency(PLAN_PRICING[plan].amountUSD, cfg.code);
-  const originalAmount = roundCurrencyAmount(monthlyLocal * cycleOpt.months, cfg.code);
-  const totalAmount = roundCurrencyAmount(
-    originalAmount * (1 - cycleOpt.discountPercent / 100),
-    cfg.code
-  );
-  const perMonthAmount = roundCurrencyAmount(totalAmount / cycleOpt.months, cfg.code);
-  const savingsAmount = roundCurrencyAmount(Math.max(0, originalAmount - totalAmount), cfg.code);
-
+  // Same function the server uses, so the price on screen == the price the server charges.
+  const p = computePlanPrice(plan, cycle, currencyCode || 'INR');
   return {
-    currency: cfg.code,
-    totalAmount,
-    originalAmount,
-    perMonthAmount,
-    savingsAmount,
-    totalINR: totalAmount,
-    originalINR: originalAmount,
-    perMonthINR: perMonthAmount,
-    savingsINR: savingsAmount,
+    currency: p.currency,
+    totalAmount: p.totalAmount,
+    originalAmount: p.originalAmount,
+    perMonthAmount: p.perMonthAmount,
+    savingsAmount: p.savingsAmount,
+    totalINR: p.totalAmount,
+    originalINR: p.originalAmount,
+    perMonthINR: p.perMonthAmount,
+    savingsINR: p.savingsAmount,
   };
 }
 
@@ -994,9 +967,10 @@ export async function requestProRataRefund(payload: {
   const finalAmount = payload.refundAmount ?? payload.refundAmountINR ?? 0;
   const currency = payload.currency ? getCurrencyConfig(payload.currency).code : 'INR';
   try {
+    const idToken = auth.currentUser ? await auth.currentUser.getIdToken() : '';
     const res = await fetch('/api/refund', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${idToken}` },
       body: JSON.stringify({
         ...payload,
         refundAmount: finalAmount,
