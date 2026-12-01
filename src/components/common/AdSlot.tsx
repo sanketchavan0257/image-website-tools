@@ -9,6 +9,9 @@ interface AdSlotProps {
 // Google AdSense identifiers (publisher + "Side-Ad" display unit)
 const ADSENSE_CLIENT = 'ca-pub-8617183810697353';
 const ADSENSE_SLOT = '7505071912';
+// Ad unit used for the mobile / tablet "inline" ads. It reuses the Side-Ad unit for now;
+// later you can create a separate "Mobile-Ad" unit in AdSense and paste its slot ID here.
+const ADSENSE_SLOT_INLINE = '7505071912';
 
 // TEMPORARY: true = shows a yellow dashed box so you can see where the ad goes.
 // Set to false once ads are showing (or whenever you want the box gone).
@@ -45,6 +48,28 @@ export const AdSlot: React.FC<AdSlotProps> = ({ position, className = '' }) => {
   const debugClasses = SHOW_DEBUG_BOX
     ? 'bg-yellow-100 border-2 border-dashed border-yellow-500'
     : '';
+
+  // Inline ads: shown on mobile & tablets only (hidden from lg screens up, where the side ads are used)
+  if (position === 'inline') {
+    return (
+      <aside
+        aria-label="Advertisement"
+        data-ad-position="inline"
+        className={`lg:hidden w-full my-4 overflow-hidden rounded-xl ${debugClasses} ${className}`}
+      >
+        <p className="text-[10px] uppercase tracking-wider text-slate-400 text-center mb-1">Advertisement</p>
+        <ins
+          ref={adRef}
+          className="adsbygoogle"
+          style={{ display: 'block' }}
+          data-ad-client={ADSENSE_CLIENT}
+          data-ad-slot={ADSENSE_SLOT_INLINE}
+          data-ad-format="auto"
+          data-full-width-responsive="true"
+        />
+      </aside>
+    );
+  }
 
   // Side ads: hidden on mobile & tablets, visible on large screens
   return (
