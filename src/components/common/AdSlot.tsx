@@ -76,7 +76,7 @@ export const AdSlot: React.FC<AdSlotProps> = ({ position, className = '' }) => {
     <aside
       aria-label="Advertisement"
       data-ad-position={position}
-      className={`hidden xl:flex flex-col items-center justify-start shrink-0 w-40 min-h-[600px] rounded-xl overflow-hidden transition-all ${debugClasses} ${className}`}
+      className={`hidden xl:flex flex-col items-center justify-start self-start shrink-0 w-40 h-[600px] rounded-xl overflow-hidden transition-all ${debugClasses} ${className}`}
     >
       <ins
         ref={adRef}
