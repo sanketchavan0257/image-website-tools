@@ -15,7 +15,7 @@ const ADSENSE_SLOT_INLINE = '7505071912';
 
 // TEMPORARY: true = shows a yellow dashed box so you can see where the ad goes.
 // Set to false once ads are showing (or whenever you want the box gone).
-const SHOW_DEBUG_BOX = true;
+const SHOW_DEBUG_BOX = false;
 
 /**
  * AdSlot Component:
