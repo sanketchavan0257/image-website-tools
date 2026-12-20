@@ -147,8 +147,27 @@
     <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-8617183810697353" crossorigin="anonymous"></script>
   </head>
   <body>
-    <div id="root"></div>
-    <script src="/api/config.js"></script>
+    <div id="root"><!-- Static content for crawlers; replaced by the React app when JavaScript loads -->
+      <header style="max-width:960px;margin:0 auto;padding:24px;font-family:sans-serif">
+        <h1>PixiForge: Free Online Image Tools</h1>
+        <p>PixiForge is a free collection of 31 online image tools. Remove backgrounds, resize, compress, crop, convert, rotate, filter, merge and clean your pictures directly in your browser.</p>
+        <nav aria-label="Main">
+          <a href="/">All tools</a> · <a href="/blog">Blog</a> · <a href="/about">About</a> · <a href="/contact">Contact</a> · <a href="/pricing">Pricing</a> · <a href="/privacy-policy">Privacy Policy</a> · <a href="/terms">Terms</a>
+        </nav>
+        <ul>
+          <li><a href="/bg-remover">Background Remover</a></li>
+          <li><a href="/image-resizer">Image Resizer</a></li>
+          <li><a href="/image-compressor">Image Compressor</a></li>
+          <li><a href="/image-cropper">Image Cropper</a></li>
+          <li><a href="/jpg-to-png">JPG to PNG Converter</a></li>
+          <li><a href="/png-to-jpg">PNG to JPG Converter</a></li>
+          <li><a href="/webp-converter">WebP Converter</a></li>
+          <li><a href="/image-to-pdf">Image to PDF Converter</a></li>
+          <li><a href="/pdf-to-image">PDF to Image Converter</a></li>
+        </ul>
+      </header>
+    </div>
+    <script defer src="/api/config.js"></script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
