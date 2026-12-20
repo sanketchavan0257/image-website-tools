@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { ToolDefinition } from '../../types';
+import { getBlogPostBySlug } from '../../config/blog';
 
 interface SEOHelperProps {
   currentPath: string;
@@ -19,6 +20,26 @@ export const SEOHelper: React.FC<SEOHelperProps> = ({
     if (activeTool) {
       title = `${activeTool.name} Online - Free & In-Browser | PixiForge`;
       description = activeTool.metaDescription || `${activeTool.description} Processed 100% in-browser on PixiForge.`;
+    } else if (currentPath === '/about') {
+      title = 'About PixiForge - Free Online Image Tools';
+      description =
+        'Learn about PixiForge, a free collection of online image tools to resize, compress, crop, convert and protect your pictures with privacy in mind.';
+    } else if (currentPath === '/contact') {
+      title = 'Contact PixiForge - Support & Feedback';
+      description =
+        'Get in touch with the PixiForge team for help with tools, plans, billing or feedback.';
+    } else if (currentPath === '/blog' || currentPath === '/blog/') {
+      title = 'PixiForge Blog - Image Editing Guides & Tips';
+      description =
+        'Step-by-step guides on compressing, resizing, converting and protecting images, written by the PixiForge team.';
+      canonical = window.location.origin + '/blog';
+    } else if (currentPath.startsWith('/blog/')) {
+      const post = getBlogPostBySlug(currentPath.replace(/^\/blog\//, '').replace(/\/$/, ''));
+      if (post) {
+        title = `${post.title} | PixiForge Blog`;
+        description = post.description;
+        canonical = window.location.origin + '/blog/' + post.slug;
+      }
     } else if (currentPath === '/pricing') {
       title = 'Plans & Pricing - PixiForge Image Tools';
       description =
