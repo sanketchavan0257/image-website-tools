@@ -11,6 +11,9 @@ import { BillingView } from './views/BillingView';
 import { AdminView } from './views/AdminView';
 import { HelpView } from './views/HelpView';
 import { PolicyView } from './views/PolicyView';
+import { BlogView } from './views/BlogView';
+import { AboutView } from './views/AboutView';
+import { ContactView } from './views/ContactView';
 import { PlanLimitModal } from './components/common/PlanLimitModal';
 import { AuthModal } from './components/auth/AuthModal';
 import { AuthView } from './views/AuthView';
@@ -661,6 +664,16 @@ export default function App() {
 
         {currentPath === '/shipping-policy' && <PolicyView policy="shipping" onNavigate={navigate} />}
 
+        {currentPath === '/about' && <AboutView onNavigate={navigate} />}
+
+        {currentPath === '/contact' && <ContactView onNavigate={navigate} />}
+
+        {(currentPath === '/blog' || currentPath === '/blog/') && <BlogView onNavigate={navigate} />}
+
+        {currentPath.startsWith('/blog/') && currentPath !== '/blog/' && (
+          <BlogView slug={currentPath.replace(/^\/blog\//, '').replace(/\/$/, '')} onNavigate={navigate} />
+        )}
+
         {currentPath === '/login' && <AuthView initialTab="login" onNavigate={navigate} />}
 
         {currentPath === '/signup' && <AuthView initialTab="signup" onNavigate={navigate} />}
@@ -689,6 +702,9 @@ export default function App() {
           currentPath !== '/privacy-policy' &&
           currentPath !== '/refund-policy' &&
           currentPath !== '/shipping-policy' &&
+          currentPath !== '/about' &&
+          currentPath !== '/contact' &&
+          !currentPath.startsWith('/blog') &&
           currentPath !== '/login' &&
           currentPath !== '/signup' &&
           currentPath !== '/forgot-password' && (
