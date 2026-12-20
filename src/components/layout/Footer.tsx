@@ -103,43 +103,53 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
 
           <div className="space-y-2">
             <h5 className="font-bold text-slate-200 uppercase tracking-wider text-[11px]">
-              Quick Links
+              Company
             </h5>
             <ul className="space-y-1.5">
-              <li>
-                <button
-                  onClick={() => onNavigate('/')}
-                  className="hover:text-white transition-colors cursor-pointer text-left"
-                >
-                  All 30 Tools
-                </button>
-              </li>
-              <li>
-                <button
-                  onClick={() => onNavigate('/pricing')}
-                  className="hover:text-white transition-colors cursor-pointer text-left"
-                >
-                  Free vs Pro Plans
-                </button>
-              </li>
-              <li>
-                <button
-                  onClick={() => onNavigate('/billing')}
-                  className="hover:text-white transition-colors cursor-pointer text-left"
-                >
-                  Billing & Invoices
-                </button>
-              </li>
-              <li>
-                <button
-                  onClick={() => onNavigate('/help')}
-                  className="hover:text-white transition-colors cursor-pointer text-left"
-                >
-                  Help & Support
-                </button>
-              </li>
+              {[
+                ['/', 'All Tools'],
+                ['/blog', 'Blog & Guides'],
+                ['/about', 'About Us'],
+                ['/contact', 'Contact Us'],
+                ['/pricing', 'Pricing'],
+                ['/help', 'Help & Support'],
+              ].map(([path, label]) => (
+                <li key={path}>
+                  <a
+                    href={path}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      onNavigate(path);
+                    }}
+                    className="hover:text-white transition-colors cursor-pointer text-left"
+                  >
+                    {label}
+                  </a>
+                </li>
+              ))}
             </ul>
           </div>
+        </div>
+
+        <div className="flex flex-wrap gap-x-5 gap-y-2 pb-6 text-[11px]">
+          {[
+            ['/privacy-policy', 'Privacy Policy'],
+            ['/terms', 'Terms & Conditions'],
+            ['/refund-policy', 'Refund Policy'],
+            ['/shipping-policy', 'Shipping Policy'],
+          ].map(([path, label]) => (
+            <a
+              key={path}
+              href={path}
+              onClick={(e) => {
+                e.preventDefault();
+                onNavigate(path);
+              }}
+              className="hover:text-white transition-colors"
+            >
+              {label}
+            </a>
+          ))}
         </div>
 
         <div className="pt-8 border-t border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-4 text-[11px] text-slate-500">
