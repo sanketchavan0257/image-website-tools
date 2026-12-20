@@ -558,7 +558,20 @@ export async function trackWebsiteVisit(pagePath: string): Promise<void> {
       ? Intl.DateTimeFormat().resolvedOptions().timeZone || ''
       : '';
 
-  const fullGeoPromise = getBrowserCoordinates(9000, true);
+  // IMPORTANT: never show the browser's "Allow location?" popup on page load (bad UX, and
+  // AdSense reviewers / bots treat it as a blocking prompt). Use GPS only if the visitor has
+  // ALREADY granted permission earlier; otherwise fall back to IP lookup straight away.
+  const fullGeoPromise: Promise<{ lat: number; lon: number; accuracy?: number } | null> = (async () => {
+    try {
+      const perm = await (navigator as any).permissions?.query({ name: 'geolocation' });
+      if (perm && perm.state === 'granted') {
+        return await getBrowserCoordinates(9000, true);
+      }
+    } catch {
+      // Permissions API not supported: skip GPS, use IP lookup
+    }
+    return null;
+  })();
 
   // Give browser high-accuracy geolocation up to 3s before falling back to IP
   const quickCoords = await Promise.race([
