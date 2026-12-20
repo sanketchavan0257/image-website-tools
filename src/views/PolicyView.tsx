@@ -51,7 +51,7 @@ export const PolicyView: React.FC<PolicyViewProps> = ({ policy, onNavigate }) =>
             <section className="space-y-1.5">
               <h2 className="text-sm sm:text-base font-extrabold text-slate-900">1. Acceptance of Terms</h2>
               <p>
-                By accessing or using PixiForge (pixiforge.app), its 31 image editing utilities, or purchasing any Pro, Max, or Ultra subscription plan, you agree to comply with these Terms & Conditions.
+                By accessing or using PixiForge (pixiforge.in), its 31 image editing utilities, or purchasing any Pro, Max, or Ultra subscription plan, you agree to comply with these Terms & Conditions.
               </p>
             </section>
 
@@ -127,7 +127,24 @@ export const PolicyView: React.FC<PolicyViewProps> = ({ policy, onNavigate }) =>
             </section>
 
             <section className="space-y-1.5">
-              <h2 className="text-sm sm:text-base font-extrabold text-slate-900">4. Data Deletion Requests</h2>
+              <h2 className="text-sm sm:text-base font-extrabold text-slate-900">4. Advertising, Google AdSense & Cookies</h2>
+              <p>
+                We use Google AdSense to show advertisements on the free version of PixiForge. Google and its partners, including third-party vendors, use cookies and similar technologies to serve ads based on your previous visits to this and other websites. Google's use of advertising cookies enables it and its partners to serve ads to you based on your visit to PixiForge and/or other sites on the Internet.
+              </p>
+              <p>
+                You may opt out of personalised advertising by visiting Google Ads Settings (adssettings.google.com) or aboutads.info. Paid plan users do not see ads. Your images are never shared with advertisers.
+              </p>
+            </section>
+
+            <section className="space-y-1.5">
+              <h2 className="text-sm sm:text-base font-extrabold text-slate-900">5. Visit Analytics & Approximate Location</h2>
+              <p>
+                To understand where our visitors come from, we record each visit with the page visited, the time, and an approximate location (country, state and district) derived from your IP address through third-party IP lookup services. We do not request precise device location automatically. We do not store street addresses or exact coordinates. Your browser may also store small items (local storage) to remember your session and preferences.
+              </p>
+            </section>
+
+            <section className="space-y-1.5">
+              <h2 className="text-sm sm:text-base font-extrabold text-slate-900">6. Data Deletion Requests</h2>
               <p>
                 We never sell or rent personal data to third parties. You may request account deletion or billing record inquiries anytime by contacting our support team.
               </p>
