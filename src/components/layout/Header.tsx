@@ -387,6 +387,15 @@ export const Header: React.FC<HeaderProps> = ({ currentPath, onNavigate }) => {
           </button>
 
           <button
+            onClick={() => onNavigate('/blog')}
+            className={`hidden md:inline-flex px-3.5 py-2 rounded-xl whitespace-nowrap transition-colors cursor-pointer ${
+              currentPath.startsWith('/blog') ? 'text-blue-600 font-semibold bg-blue-50' : 'hover:text-slate-900 hover:bg-slate-50'
+            }`}
+          >
+            Blog
+          </button>
+
+          <button
             onClick={() => onNavigate('/billing')}
             className={`px-3.5 py-2 rounded-xl whitespace-nowrap transition-colors cursor-pointer ${
               currentPath === '/billing' ? 'text-blue-600 font-semibold bg-blue-50' : 'hover:text-slate-900 hover:bg-slate-50'
