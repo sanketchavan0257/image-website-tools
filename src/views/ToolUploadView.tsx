@@ -3,6 +3,8 @@ import { ToolDefinition } from '../types';
 import { UploadBox } from '../components/upload/UploadBox';
 import { Base64ToImageConverter } from '../components/tools/Base64ToImageConverter';
 import { AdSlot } from '../components/common/AdSlot';
+import { TOOLS } from '../config/tools';
+import { TOOL_CONTENT } from '../config/toolContent';
 import { prewarmBgRemovalAI } from '../services/bgRemovalEngine';
 import {
   Sparkles,
@@ -36,6 +38,9 @@ export const ToolUploadView: React.FC<ToolUploadViewProps> = ({
       prewarmBgRemovalAI();
     }
   }, [tool]);
+
+  const extra = TOOL_CONTENT[tool.slug];
+  const relatedTools = TOOLS.filter((t) => t.category === tool.category && t.id !== tool.id).slice(0, 5);
 
   return (
     <div className="w-full">
@@ -174,6 +179,56 @@ export const ToolUploadView: React.FC<ToolUploadViewProps> = ({
                       {faq.answer}
                     </p>
                   </div>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {/* SEO Section: About this tool (original written content) */}
+          {extra && (
+            <section className="bg-white p-6 sm:p-8 rounded-3xl border border-slate-200/80 shadow-sm space-y-6">
+              <div className="space-y-2">
+                <h2 className="text-xl font-bold text-slate-900">About the {tool.name}</h2>
+                <p className="text-sm text-slate-700 leading-relaxed">{extra.overview}</p>
+              </div>
+
+              <div className="space-y-2">
+                <h2 className="text-lg font-bold text-slate-900">Common uses</h2>
+                <ul className="list-disc pl-5 space-y-1.5 text-sm text-slate-700 leading-relaxed">
+                  {extra.useCases.map((u, i) => (
+                    <li key={i}>{u}</li>
+                  ))}
+                </ul>
+              </div>
+
+              <div className="space-y-2">
+                <h2 className="text-lg font-bold text-slate-900">Tips for best results</h2>
+                <ul className="list-disc pl-5 space-y-1.5 text-sm text-slate-700 leading-relaxed">
+                  {extra.tips.map((t, i) => (
+                    <li key={i}>{t}</li>
+                  ))}
+                </ul>
+              </div>
+            </section>
+          )}
+
+          {/* Related tools (internal links) */}
+          {relatedTools.length > 0 && (
+            <section className="space-y-3">
+              <h2 className="text-lg font-bold text-slate-900">Related tools</h2>
+              <div className="flex flex-wrap gap-2">
+                {relatedTools.map((t) => (
+                  <a
+                    key={t.slug}
+                    href={`/${t.slug}`}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      onNavigate(`/${t.slug}`);
+                    }}
+                    className="px-3.5 py-2 rounded-xl bg-white border border-slate-200 text-xs font-semibold text-slate-700 hover:border-blue-300 hover:text-blue-700 transition-colors"
+                  >
+                    {t.name}
+                  </a>
                 ))}
               </div>
             </section>
